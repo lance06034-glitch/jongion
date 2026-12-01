@@ -1,0 +1,39 @@
+{
+  "name": "jongion",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "종이 시험지를 그대로 온라인 시험으로 - 배포, 답안 수집, 자동 채점",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/copy-pdfjs.mjs && tsc --noEmit && vite build",
+    "server": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning server/index.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@hono/node-server": "^2.1.11",
+    "@rhwp/core": "^0.9.1",
+    "@sun-typeface/suit": "^2.0.5",
+    "exceljs": "^4.4.0",
+    "hono": "^4.13.22",
+    "jsqr": "^1.4.0",
+    "mammoth": "^1.13.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^26.6.10",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}

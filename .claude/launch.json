@@ -1,0 +1,24 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jongion",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "server/index.ts"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "jongion-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "--env-file=tests/demo.env",
+        "server/index.ts"
+      ],
+      "port": 5199
+    }
+  ]
+}

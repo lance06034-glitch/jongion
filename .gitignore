@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+data-*
+*.log
+# build step copies pdf.js assets here
+public/pdfjs
+# local-only settings
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

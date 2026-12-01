@@ -1,0 +1,41 @@
+@page { size: A4; margin: 0; }
+.printroot { display: grid; justify-items: center; gap: 18px; padding: 70px 0 40px; }
+.printbar { position: fixed; inset: 0 0 auto 0; z-index: 20; background: var(--paper); border-bottom: 1.5px solid var(--omr-line); padding: 10px 20px; display: flex; gap: 12px; align-items: center; }
+.a4 { width: 210mm; height: 297mm; background: #fff; overflow: hidden; break-after: page; }
+.a4:last-child { break-after: auto; }
+.a4.flow { height: auto; min-height: 297mm; overflow: visible; padding: 12mm 12mm; }
+.omr-sheet { display: block; width: 210mm; height: 297mm; }
+.slips { display: grid; grid-template-columns: 1fr 1fr; }
+.slip { display: flex; gap: 4mm; align-items: center; border: .2mm dashed #999; padding: 3mm; break-inside: avoid; }
+.slip img { width: 27mm; height: 27mm; image-rendering: pixelated; }
+.slip div { display: grid; font-size: 10pt; line-height: 1.5; }
+.slip b { font-size: 13pt; }
+.pp-head { display: flex; gap: 6mm; align-items: center; border: .4mm solid #000; padding: 3.5mm 5mm; margin-bottom: 5mm; font-family: var(--serif); }
+.pp-head > div:first-child { flex: 1; }
+.pp-head h1 { font-size: 15pt; }
+.pp-head p { font-size: 10pt; }
+.pp-who { font-size: 11pt; line-height: 1.9; min-width: 40mm; border-left: .2mm solid #000; padding-left: 5mm; }
+.pp-head figure { text-align: center; }
+.pp-head figure img { width: 17mm; height: 17mm; image-rendering: pixelated; display: block; }
+.pp-head figcaption { font-size: 8pt; font-weight: 700; letter-spacing: .1em; }
+.pp-cols { column-gap: 9mm; column-rule: .2mm solid #777; font-size: 10.5pt; }
+.pp-q { position: relative; break-inside: avoid; padding-bottom: 7mm; }
+.pp-q .paper-text { font-size: 10.5pt !important; line-height: 1.7; display: inline; }
+.pp-q .paper-text > div, .pp-q .paper-text > div > p:first-child { display: inline; }
+.pp-no { font-family: var(--serif); font-weight: 700; margin-right: 1.5mm; }
+.pp-pt { font-size: 9pt; font-family: var(--serif); }
+.pp-q .paper-img img, .pp-passage .paper-img img { max-width: 100% !important; }
+.pp-passage { break-inside: avoid; padding-bottom: 5mm; }
+.pp-space { height: 32mm; border: .2mm solid #bbb; margin-top: 2mm; }
+.boardview { min-height: 100dvh; display: grid; grid-template-columns: 1fr auto; gap: 40px; align-items: center; padding: 5vw; background: #fff; }
+.boardview h1 { font-size: clamp(2rem, 4vw, 4rem); letter-spacing: -.03em; line-height: 1.2; margin-bottom: 20px; }
+.boardview p { font-size: clamp(1.1rem, 1.8vw, 1.9rem); color: var(--ink2); }
+.boardview .bv-url { color: var(--ink); font-weight: 700; }
+.boardview .bv-code { font-size: clamp(4rem, 10vw, 10rem); font-weight: 800; letter-spacing: .08em; color: var(--ink); line-height: 1.2; }
+.boardview img { width: min(44vw, 72vh); image-rendering: pixelated; }
+@media print {
+  html, body { background: #fff; }
+  .printbar { display: none; }
+  .printroot { display: block; padding: 0; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
