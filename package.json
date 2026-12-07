@@ -9,7 +9,10 @@
     "build": "node scripts/copy-pdfjs.mjs && tsc --noEmit && vite build",
     "server": "node --disable-warning=ExperimentalWarning server/index.ts",
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
-    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+    "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "eval": "node --disable-warning=ExperimentalWarning tests/eval/run.ts",
+    "eval:add": "node --disable-warning=ExperimentalWarning tests/eval/add.ts",
+    "eval:sheet": "node --disable-warning=ExperimentalWarning tests/eval/sheet.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

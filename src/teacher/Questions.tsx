@@ -126,7 +126,7 @@ export function Questions({ exam, onChange: emit, locked, flush }: { exam: Exam;
       const r = resegment(doc, { columns }, det, !!exam.cleaned)
       if (!r.questions.length) { toast('문항을 찾지 못해 그대로 두었습니다', true); return }
       for (const [i, x] of [...r.passages, ...r.questions].entries()) { setBusy(`문항 그림을 자르는 중 (${i + 1})`); x.image = await cropAndUpload(x.regions, pages, exam.id) }
-      onChange({ ...ref.current, ...r })
+      onChange({ ...ref.current, questions: r.questions, passages: r.passages })
       select(r.questions[0]?.id ?? null)
       toast(`${r.questions.length}문항으로 다시 나누었습니다`)
     } catch (e) { toast((e as Error).message, true) } finally { setBusy('') }

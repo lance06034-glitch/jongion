@@ -10,6 +10,8 @@ import { cleanDocument, validEdits } from '../server/parse/clean.ts'
 import { parseXml, textOf } from '../server/parse/xml.ts'
 import { detect } from '../src/import/detect.ts'
 import { SHOWN_FLAG, mergeDrafts } from '../src/import/merge.ts'
+import { locateDrafts } from '../src/import/locate.ts'
+import type { PageData } from '../src/import/segment.ts'
 
 const dir = new URL('./fixtures/struct/', import.meta.url)
 const load = (name: string) => parseStructure(new Uint8Array(readFileSync(new URL(name, dir))), name.split('.').pop()!)
@@ -193,4 +195,50 @@ test('학생용 원본: 자리가 맞지 않거나 형식이 틀린 고칠 목�
   const r = cleanDocument(src, 'hwpx', [{ ref: 'Contents/section0.xml@5', action: 'hide' }, { ref: 'nope.xml@1', action: 'hide' }])
   assert.equal(r.applied, 0)
   assert.equal(r.skipped, 2)
+})
+
+// ---------- 기출문제 사이트(CBT) 인쇄본 ----------
+const para = (t: string): Para => ({ k: 'p', runs: [{ t }] })
+const doc = (lines: string[]): StructDoc => ({ format: 'docx', blocks: lines.map(para) })
+
+test('CBT 인쇄본: 번호가 뒤섞여도 문항 상자마다 한 문항, "1. 2. 3. 4."는 선지, "입력한 답"이 아니라 "정답 : [n]"이 정답', async () => {
+  const r = detect(await load('cbt.hwpx'))
+  assert.deepEqual(r.questions.map(q => [q.no, q.choices.length, q.answer]), [['3', 4, '2'], ['1', 4, '1'], ['2', 4, '3']])
+  assert.deepEqual(r.questions[0].choices, ['끓임법', '침수법', '열기건조법', '증기건조법'])
+  assert.equal(r.questions[0].explain, '침수법은 자연건조법이다.')
+  // 사이트 안내 글은 문항 글에도 정답에도 들어가지 않는다
+  for (const q of r.questions) assert.ok(!/정답률|입력한 답|로그인|해설이 아직|기출문제/.test(q.text + (q.explain ?? '')), q.text)
+})
+
+test('"1. 2. 3." 선지: 차례대로 번호 매긴 시험지에서도 선지는 문항 번호가 아니다', () => {
+  const r = detect(doc(['1. 다음 중 옳은 것은?', '1. 가', '2. 나', '3. 다', '4. 라', '2. 다음 중 틀린 것은?', '1. 마', '2. 바', '3. 사', '4. 아', '정답: 3']))
+  assert.deepEqual(r.questions.map(q => [q.no, q.choices.length]), [['1', 4], ['2', 4]])
+  assert.equal(r.questions[1].answer, '3')
+})
+
+test('"1. 2. 3."으로 번호 매긴 한 줄 문항들은 그대로 문항이고, 서답형 머리말 뒤 문항도 선지로 먹히지 않는다', () => {
+  assert.deepEqual(detect(doc(['1. 콘크리트의 정의를 쓰시오.', '2. 거푸집의 종류를 쓰시오.', '3. 철근의 역할을 쓰시오.'])).questions.map(q => [q.no, q.choices.length]), [['1', 0], ['2', 0], ['3', 0]])
+  const r = detect(doc(['1. 다음 중 옳은 것은?', '① 가 ② 나 ③ 다 ④ 라', '2. 다음 중 틀린 것은?', '① 마 ② 바 ③ 사 ④ 아', '[서답형]', '1. 양생의 뜻을 쓰시오.', '2. 슬럼프 시험 순서를 쓰시오.']))
+  assert.deepEqual(r.questions.map(q => [q.no, q.choices.length]), [['1', 4], ['2', 4], ['서답형 1', 0], ['서답형 2', 0]])
+})
+
+test('쪽 그림 자리 찾기: 문항 첫 글을 찾아 그 줄부터 "정답" 줄 앞까지, 쪽을 넘어가면 쪽마다 한 조각', () => {
+  // 글자가 있는 자리만 검게 칠한 가짜 쪽 (1pt = 1화소)
+  const page = (rows: [number, string][]): PageData => {
+    const w = 400, h = 500, data = new Uint8Array(w * h).fill(255)
+    const items = rows.map(([y, s]) => ({ s, x: 40, y, w: s.length * 9, h: 12 }))
+    for (const it of items) for (let y = it.y; y < it.y + it.h; y++) for (let x = it.x; x < it.x + it.w; x++) data[y * w + x] = 0
+    return { w, h, items, gray: { w, h, px: 1, data } }
+  }
+  const pages = [
+    page([[40, '3 목재의 건조방법 중 인공건조법에'], [56, '. 속하지 않는 것은?'], [90, '1.끓임법'], [110, '2.침수법'], [130, '정답 : [2]'], [150, '정답률 : 79%'], [400, '1 시멘트의 응결을 늦추기']]),
+    page([[30, '위해 넣는 것은?'], [60, '1.석고'], [80, '2.염화칼슘'], [100, '입력한 답 : 2'], [120, '정답 : [1]']]),
+  ]
+  const drafts = [{ stem: '목재의 건조방법 중 인공건조법에 속하지 않는 것은?' }, { stem: '시멘트의 응결을 늦추기 위해 넣는 것은?' }, { stem: '시험지에 없는 문항' }] as any
+  const [a, b, c] = locateDrafts(drafts, pages)
+  assert.equal(a!.length, 1)
+  assert.ok(a![0].page === 0 && a![0].y * 500 < 41 && (a![0].y + a![0].h) * 500 < 130, JSON.stringify(a)) // "정답" 줄 앞에서 끊는다
+  assert.deepEqual(b!.map(x => x.page), [0, 1])
+  assert.ok((b![1].y + b![1].h) * 500 < 100) // "입력한 답" 줄 앞에서 끊는다
+  assert.equal(c, null)
 })

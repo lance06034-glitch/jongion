@@ -175,7 +175,7 @@ teacher.post('/assets', async c => {
   const kind = c.req.query('kind') ?? 'crop'
   const examId = c.req.query('exam') ?? null
   const mime = c.req.header('content-type')?.split(';')[0] ?? 'application/octet-stream'
-  if (!['crop', 'page', 'source', 'pdf', 'answer'].includes(kind) || !MIME_OK.test(mime)) return bad(c, '저장할 수 없는 파일입니다.', 415)
+  if (!['crop', 'page', 'source', 'pdf', 'answer', 'key'].includes(kind) || !MIME_OK.test(mime)) return bad(c, '저장할 수 없는 파일입니다.', 415)
   const buf = new Uint8Array(await c.req.arrayBuffer())
   if (buf.length > 80_000_000) return bad(c, '파일이 80MB를 넘습니다.', 413)
   const id = newId(18)
@@ -330,7 +330,7 @@ teacher.put('/exams/:id', async c => {
   if (!cur) return bad(c, '시험이 없습니다.', 404)
   const b = await c.req.json()
   const exam: Exam = { ...cur, updatedAt: Date.now() }
-  for (const k of ['title', 'subject', 'questions', 'passages', 'pages', 'sourceName', 'sourceId', 'pdfId', 'cleaned'] as const) if (b[k] !== undefined) (exam as any)[k] = b[k]
+  for (const k of ['title', 'subject', 'questions', 'passages', 'pages', 'sourceName', 'sourceId', 'pdfId', 'cleaned', 'keyId', 'keyName'] as const) if (b[k] !== undefined) (exam as any)[k] = b[k]
   let regraded = 0
   tx(() => {
     saveExam(cur.ownerId, exam)

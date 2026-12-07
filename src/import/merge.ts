@@ -36,10 +36,11 @@ function typeOf(d: Draft) {
 }
 
 /** 초안 하나 → 문항. region이 있으면 그 자리를 잘라 그림으로 쓰고, 없으면 글로 보여 준다 */
-export function draftToQuestion(d: Draft, passages: Passage[], region?: Region | null): Question {
+export function draftToQuestion(d: Draft, passages: Passage[], region?: Region | Region[] | null): Question {
+  const regions = Array.isArray(region) ? region : region ? [region] : []
   const t = typeOf(d)
   let q: Question = {
-    id: uid(), no: d.no, type: t.type, points: t.points ?? 0, choices: t.choices, answer: {}, regions: region ? [region] : [], text: d.text,
+    id: uid(), no: d.no, type: t.type, points: t.points ?? 0, choices: t.choices, answer: {}, regions, text: d.text,
     html: region ? undefined : toHtml(d.stem || d.text),
     choiceHtml: !region && t.type === 'choice' && d.choices.length >= 2 ? d.choices.map(esc) : undefined,
     choiceText: d.choices.length >= 2 ? d.choices : undefined,
@@ -75,7 +76,7 @@ function enrich(q: Question, d: Draft): Question {
  * layout: 쪽 그림에서 찾은 문항. 번호가 대부분 맞으면 덧입히고, 쪽 그림에서 못 찾은 문항은 글 문항으로 끼워 넣는다.
  * 쪽 그림에서 하나도 못 찾았으면 초안으로 모두 만든다 (슬라이드는 슬라이드 한 장을 그림으로).
  */
-export function mergeDrafts(layout: { questions: Question[]; passages: Passage[] }, det: Detected | null, slideRegion?: (slide: number) => Region | null, opts: { cleaned?: boolean } = {}): MergeOutcome {
+export function mergeDrafts(layout: { questions: Question[]; passages: Passage[] }, det: Detected | null, slideRegion?: (slide: number) => Region | null, opts: { cleaned?: boolean; regions?: (Region[] | null)[] } = {}): MergeOutcome {
   const { questions, passages } = layout
   const none: MergeOutcome = { questions, passages, answers: 0, shown: 0, textOnly: 0 }
   if (!det?.questions.length) return none
@@ -109,6 +110,10 @@ export function mergeDrafts(layout: { questions: Question[]; passages: Passage[]
     const region = slideRegion?.(p.slide) ?? null
     return { id: uid(), label: p.label, regions: region ? [region] : [], text: p.text, html: region ? undefined : toHtml(p.text) }
   })
-  const qs = drafts.map(d => draftToQuestion(d, ps, slideRegion?.(d.slide) ?? null))
+  const qs = drafts.map((d, k) => {
+    const q = draftToQuestion(d, ps, opts.regions ? opts.regions[k] : slideRegion?.(d.slide) ?? null)
+    if (opts.regions && !q.regions.length) q.flags = [...(q.flags ?? []), '쪽 그림에서 찾지 못해 글로 만들었습니다. 그림이 필요하면 시험지 위에서 영역을 지정해 주세요']
+    return q
+  })
   return { questions: qs, passages: ps, answers: qs.filter(hasKey).length, shown: qs.filter(q => q.flags?.includes(SHOWN_FLAG)).length, textOnly: qs.filter(q => !q.regions.length).length }
 }

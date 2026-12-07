@@ -65,6 +65,9 @@ export interface Exam {
   pdfId?: string
   /** 교사용 원본에서 정답 표시를 지운 학생용 원본으로 쪽 그림·인쇄용 PDF를 만들었다 */
   cleaned?: boolean
+  /** 함께 올린 정답 파일 */
+  keyId?: string
+  keyName?: string
   pages: ImageRef[]
   questions: Question[]
   passages: Passage[]

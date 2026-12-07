@@ -59,7 +59,7 @@ export const api = {
   aiSuggest: (examId: string, questionId: string) => call<AiSuggestion>('POST', `/ai/exams/${examId}/questions/${questionId}`, {}),
   parse: (file: Blob, ext: string) => call<StructDoc>('POST', `/parse?ext=${ext}`, file, { 'content-type': 'application/octet-stream' }),
   convert: async (file: Blob, ext: string, to: 'pdf' | 'xlsx') => new Uint8Array(await call<ArrayBuffer>('POST', `/convert?ext=${ext}&to=${to}`, file, { 'content-type': 'application/octet-stream' })),
-  upload: (blob: Blob, kind: 'crop' | 'page' | 'source' | 'pdf' | 'answer', examId?: string, name?: string) => {
+  upload: (blob: Blob, kind: 'crop' | 'page' | 'source' | 'pdf' | 'answer' | 'key', examId?: string, name?: string) => {
     const q = new URLSearchParams({ kind })
     if (examId) q.set('exam', examId)
     if (name) q.set('name', name)

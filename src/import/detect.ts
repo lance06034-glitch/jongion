@@ -57,6 +57,8 @@ interface Line {
   pointsCell?: string
   /** 표가 시작되는 자리 (정답표 읽기용) */
   rows?: string[][]
+  /** [번호 | 내용] 두 칸 줄에서 합친 줄의 번호 (기출문제 사이트 인쇄본) */
+  numCell?: number
 }
 
 const NUM_START = /^\s*(?:(?:문제|문항)\s*)?(\d{1,3})\s*(?:번(?![호째])\s*[.):]?|[.．)](?!\d))/
@@ -75,6 +77,28 @@ function lineOf(p: Para, slide: number, inTable: boolean): Line {
     list: !!p.list, role: p.role, img: p.img ?? 0, notes: p.notes ?? [], slide, eq: p.runs.some(r => r.eq), inTable,
   }
 }
+
+/** 줄바꿈으로 나뉜 문단은 줄마다 따로 본다 (번호·그림·메모는 첫 줄에) */
+function splitPara(p: Para): Para[] {
+  if (!p.runs.some(r => r.t.includes('\n'))) return [p]
+  const out: Para[] = []
+  let cur: Run[] = []
+  const push = () => { out.push(out.length ? { k: 'p', runs: cur, ...(p.role ? { role: p.role } : {}) } : { ...p, runs: cur }); cur = [] }
+  for (const r of p.runs) r.t.split('\n').forEach((t, k) => { if (k > 0) push(); if (t) cur.push({ ...r, t }) })
+  push()
+  return out
+}
+
+/**
+ * 기출문제 사이트(CBT) 인쇄본의 안내 글. 문항 글도 정답도 아니므로 버린다.
+ * "입력한 답"은 사이트에서 누군가 고른 답이라 정답이 아니다.
+ */
+const NOISE = [
+  /^정답률\s*[:：]/, /^입력한\s*답\s*[:：]/, /로그인\s*후\s*오류\s*신고/, /^해설이\s*아직\s*작성되지/, /^해설을\s*알고\s*계시다면/,
+  /^해설을\s*작성하여\s*다른/, /^\[?\s*포인트\s*모으기/, /^\d{4}년\s*\d{1,2}월\s*\d{1,2}일\s*기출문제$/, /^\[?\s*해설\s*작성자\s*[:：]/,
+  /^해설\s*추가\s*\(수정\)/, /^정답\s*보기$/,
+]
+export const isNoise = (t: string) => NOISE.some(re => re.test(t.trim()))
 
 const cellLines = (c: Cell | undefined, slide: number): Line[] => c ? blocksToLines(c.body, slide, true).lines : []
 const linesText = (ls: Line[]) => ls.map(l => l.text).join('\n').trim()
@@ -121,9 +145,18 @@ function questionTable(t: Table): QTable | null {
 }
 
 function tableLines(t: Table, slide: number): Line[] {
-  const q = questionTable(t)
   const at = new Map<string, Cell>()
   for (const c of t.cells) at.set(`${c.r}:${c.c}`, c)
+  // [번호 | 내용] 한 줄짜리 표: "3. 문제 글", "1. 선지" 한 줄로 합친다
+  if (t.rows === 1 && t.cols === 2) {
+    const n = NUM_ONLY.exec(linesText(cellLines(at.get('0:0'), slide)))?.[1]
+    const ls = n ? cellLines(at.get('0:1'), slide) : []
+    if (n && ls.length && !NUM_START.test(ls[0].text)) {
+      const head = `${Number(n)}. `
+      return ls.map((l, k) => k ? { ...l, inTable: false } : { ...l, inTable: false, numCell: Number(n), text: head + l.text.trimStart(), plain: head + l.plain.trimStart(), runs: [{ t: head }, ...l.runs] })
+    }
+  }
+  const q = questionTable(t)
   const rows: string[][] = []
   for (let r = 0; r < t.rows; r++) rows.push([...Array(t.cols).keys()].map(c => linesText(cellLines(at.get(`${r}:${c}`), slide)).replace(/\n/g, ' ')))
   const marker: Line = { runs: [], text: '', plain: '', list: false, img: 0, notes: [], slide, eq: false, inTable: true, rows }
@@ -164,7 +197,7 @@ function blocksToLines(blocks: Block[], slide0 = -1, inTable = false): { lines: 
   for (const b of blocks) {
     if (b.k === 'break') { if (b.kind === 'slide' || b.kind === 'sheet') slide++ }
     else if (b.k === 'note') notes.set(Math.max(slide, 0), [...(notes.get(Math.max(slide, 0)) ?? []), b.text])
-    else if (b.k === 'p') { const l = lineOf(b, Math.max(slide, 0), inTable); if (l.text.trim() || l.img || l.notes.length) lines.push(l) }
+    else if (b.k === 'p') for (const part of splitPara(b)) { const l = lineOf(part, Math.max(slide, 0), inTable); if (l.text.trim() || l.img || l.notes.length) lines.push(l) }
     else lines.push(...tableLines(b, Math.max(slide, 0)))
   }
   return { lines, notes }
@@ -283,6 +316,33 @@ function tidy(edits: Edit[]): Edit[] {
 }
 
 /** edits: 이 문항에서 학생용 원본을 만들 때 고칠 조각을 여기에 모은다 */
+const EXPLAIN_HEAD = /^[<〈[]\s*(문제\s*)?해\s*설\s*[>〉\]]$/
+const DOT_NUM = /^\s*(\d{1,2})\s*[.．](?!\d)/
+/** 선지로 보지 않을 줄: 묻는 말로 끝나는 줄 */
+const ASKS = /[?？]\s*(\[\s*\d+(?:\.\d+)?\s*점\s*\])?\s*$|쓰시오|구하시오|서술하시오|설명하시오|고르시오/
+
+/**
+ * 문항 안에서 1부터 차례로 이어지는 "1. 2. 3." 줄을 선지로 고른다.
+ * 첫 줄(문항 번호 줄) 뒤에서 1로 시작해야 하고, 사이에 "정답:" 줄이 끼어 있어도 된다.
+ */
+function numberedChoices(lines: Line[]): Set<Line> {
+  const out = new Set<Line>()
+  for (let i = 1; i < lines.length; i++) {
+    if (Number(DOT_NUM.exec(lines[i].text)?.[1]) !== 1) continue
+    const run: Line[] = []
+    let want = 1
+    for (let j = i; j < lines.length && want <= 6; j++) {
+      const t = lines[j].text.trim()
+      const n = Number(DOT_NUM.exec(t)?.[1])
+      if (n === want && t.length <= 120 && !ASKS.test(t)) { run.push(lines[j]); want++ }
+      else if (INLINE.test(t) || !t) continue
+      else break
+    }
+    if (run.length >= 2) { run.forEach(l => out.add(l)); break }
+  }
+  return out
+}
+
 function buildDraft(no: string, lines: Line[], notes: string[], slide: number, slideMode: boolean, edits: Edit[] = []): Draft {
   const d: Draft = { no, stem: '', choices: [], text: '', points: null, shown: false, passage: null, slide, image: 0, table: false, equation: false }
   const textLines: string[] = [], stem: string[] = []
@@ -295,7 +355,12 @@ function buildDraft(no: string, lines: Line[], notes: string[], slide: number, s
   // 슬라이드 본문의 목록 항목은 번호가 붙어 있어도 선지로 본다
   const listChoices = slideMode && !circled ? all.filter(l => l.role === 'body' && l.list) : []
   const useList = listChoices.length >= 2 && listChoices.length <= 10 && listChoices.every(l => l.plain.length <= 120)
+  // "1. 2. 3. 4."로 쓴 선지 (기출문제 사이트 인쇄본 등)
+  const numbered = !circled && !useList ? numberedChoices(all) : new Set<Line>()
+  let explaining = false
   all.forEach((l, k) => {
+    if (explaining) { if (l.text.trim()) d.explain = d.explain ? `${d.explain}\n${l.text.trim()}` : l.text.trim(); return }
+    if (k > 0 && EXPLAIN_HEAD.test(l.text.trim())) { explaining = true; return }
     d.image += l.img
     if (l.inTable) d.table = true
     if (l.eq) d.equation = true
@@ -309,7 +374,16 @@ function buildDraft(no: string, lines: Line[], notes: string[], slide: number, s
     if (im && im[2].trim()) {
       editRuns(edits, l.runs, 'hide')
       if (/해\s*설|풀\s*이/.test(im[1])) d.explain = im[2].trim()
-      else answers.push({ raw: im[2].trim(), from: 'inline', shown: false })
+      else answers.push({ raw: im[2].trim().replace(/^[[(]\s*(.+?)\s*[\])]$/, '$1'), from: 'inline', shown: false })
+      return
+    }
+    if (numbered.has(l)) {
+      const m = /^\s*\d{1,2}\s*[.．]\s*/.exec(l.text)!
+      let cut = m[0].length
+      const runs: { t: string; r: Run }[] = []
+      for (const r of l.runs) { if (cut >= r.t.length) { cut -= r.t.length; continue } runs.push({ t: r.t.slice(cut), r }); cut = 0 }
+      spans.push({ text: l.text.slice(m[0].length).trim(), runs: runs.length ? runs : [{ t: '', r: { t: '' } }] })
+      textLines.push(l.text)
       return
     }
     if (useList && listChoices.includes(l)) {
@@ -322,7 +396,7 @@ function buildDraft(no: string, lines: Line[], notes: string[], slide: number, s
     stemLines.push(l)
     if (l.text.trim()) textLines.push(l.text)
   })
-  d.choices = useList ? spans.map(s => s.text) : spans.map(s => s.text.replace(mark, '').replace(/^[\s.)]+/, '').trim())
+  d.choices = useList || numbered.size ? spans.map(s => s.text) : spans.map(s => s.text.replace(mark, '').replace(/^[\s.)]+/, '').trim())
   d.text = textLines.join('\n').trim()
   const info = readQuestionText(d.text)
   d.points ??= info.points
@@ -380,9 +454,45 @@ function buildDraft(no: string, lines: Line[], notes: string[], slide: number, s
 }
 
 // ---------- 전체 ----------
+/** "정답 : [" 와 "2]" 사이에 다른 줄(표로 된 4번 선지 등)이 끼어 갈라진 정답을 한 줄로 */
+function joinSplitAnswers(lines: Line[]): Line[] {
+  const out = [...lines]
+  for (let i = 0; i < out.length; i++) {
+    if (!/^정\s*답\s*[:：]\s*[[(]?\s*$/.test(out[i].text.trim())) continue
+    for (let j = i + 1; j < Math.min(out.length, i + 4); j++) {
+      const v = /^\s*([1-9]|[①-⑩])\s*[\])]?\s*$/.exec(out[j].text)
+      if (!v) continue
+      const t = `정답 : ${v[1]}`
+      out[i] = { ...out[i], text: t, plain: t, runs: [...out[i].runs, ...out[j].runs] }
+      out.splice(j, 1)
+      break
+    }
+  }
+  return out
+}
+
+/** 바로 뒤에 "1. 2. …" 선지가 이어지는 번호 줄(heads)과, 그 선지 줄의 자리(choices) */
+function questionsWithChoices(lines: Line[], cands: Cand[], from: number, to: number): { heads: Cand[]; choices: Set<number> } {
+  const out: Cand[] = []
+  const used = new Set<number>()
+  for (const c of cands) {
+    if (c.style !== 'dot' || c.i < from || c.i >= to || used.has(c.i)) continue
+    let k = c.i + 1
+    while (k < to && k < c.i + 6 && Number(DOT_NUM.exec(lines[k].text)?.[1]) !== 1) k++
+    if (k >= to || Number(DOT_NUM.exec(lines[k].text)?.[1]) !== 1) continue
+    const run = numberedChoices(lines.slice(c.i, Math.min(to, k + 12)))
+    if (run.size < 2) continue
+    out.push(c)
+    for (let j = c.i + 1; j < Math.min(to, k + 12); j++) if (run.has(lines[j])) used.add(j)
+  }
+  return { heads: out.filter(c => !used.has(c.i)), choices: used }
+}
+
 export function detect(doc: StructDoc): Detected {
-  const { lines, notes } = blocksToLines(doc.blocks)
-  if (doc.format === 'pptx') return detectSlides(lines, notes)
+  const parsed = blocksToLines(doc.blocks)
+  const { notes } = parsed
+  if (doc.format === 'pptx') return detectSlides(parsed.lines, notes)
+  const lines = joinSplitAnswers(parsed.lines.filter(l => l.rows || !isNoise(l.text)))
 
   // 정답 모음이 시작되는 곳
   let answerAt = lines.length
@@ -402,7 +512,12 @@ export function detect(doc: StructDoc): Detected {
       if (lines[i].rows || CIRCLED.test(t.trimStart()[0] ?? '')) continue
       for (const [style, re] of STARTS) { const m = re.exec(t); if (m) { const n = Number(m[1]); if (n >= 1 && n <= 200) cands.push({ i, n, style }) } }
     }
-    const chain = bestChain(cands)
+    // "1. 2. 3."으로 쓴 선지 줄은 문항 번호 후보에서 뺀다
+    const boxed = questionsWithChoices(lines, cands, cuts[s], cuts[s + 1])
+    let chain = bestChain(cands.filter(c => !boxed.choices.has(c.i)))
+    // 번호가 차례대로가 아니어도(틀린 문제를 먼저 모은 기출 인쇄본 등) 문항마다 선지가 따르면 그 번호들이 문항이다
+    const heads = boxed.heads
+    if (heads.length >= 3 && heads.length >= chain.length * 1.3 && new Set(heads.map(c => c.n)).size === heads.length) chain = heads
     if (chain.length < (s === 0 ? 1 : 2) && !(chain.length && chain[0].n === lastN + 1)) continue
     const head = SECTION.exec(lines[cuts[s]].text.trim())
     const restart = chain.length && chain[0].n <= lastN && head && !/선택형|객관식/.test(head[1])

@@ -2,6 +2,8 @@ node_modules
 dist
 data
 data-*
+# 인식 정확도 평가용 실제 시험지 (선생님 PC에만 둔다)
+eval-data
 *.log
 # build step copies pdf.js assets here
 public/pdfjs
